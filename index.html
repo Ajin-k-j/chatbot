@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Campus AI Chatbot Prototype</title>
+    
+    <!-- Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter for a clean, professional look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+        .typing-indicator span { animation: bounce 1s infinite; display: inline-block; width: 7px; height: 7px; background-color: #94a3b8; border-radius: 50%; margin: 0 1px; }
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        .hidden-view { display: none !important; }
+        .message-bubble { overflow-wrap: break-word; }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+
+    <div class="w-full max-w-md mx-4 sm:mx-0 bg-white rounded-2xl shadow-2xl flex flex-col h-[700px] max-h-[90vh]">
+        <!-- Tab Navigation -->
+        <div class="flex border-b border-gray-200">
+            <button id="tab-chatbot" class="flex-1 p-3 font-medium text-sm text-center text-blue-600 border-b-2 border-blue-600">
+                Chatbot
+            </button>
+            <button id="tab-admin" class="flex-1 p-3 font-medium text-sm text-center text-gray-500 hover:bg-gray-50">
+                Admin Panel
+            </button>
+        </div>
+
+        <!-- Chatbot View -->
+        <div id="chatbot-view" class="flex flex-col flex-1 min-h-0">
+            <header class="flex items-center p-4 border-b border-gray-200">
+                <div class="w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center text-white text-xl font-bold mr-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.084a1 1 0 0 0 0 1.838l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-semibold text-gray-800">Kerala College of Tech</h1>
+                    <p class="text-sm text-gray-500">AI Admissions Assistant</p>
+                </div>
+            </header>
+
+            <main id="chat-log" class="flex-1 p-6 overflow-y-auto custom-scrollbar space-y-6">
+                <!-- Messages will be injected here -->
+            </main>
+            
+            <footer class="p-4 border-t border-gray-200 bg-white">
+                <form id="chat-form" class="flex items-center gap-3">
+                    <input type="text" id="user-input" placeholder="Ask a question..." autocomplete="off" class="flex-1 px-4 py-2 text-sm bg-gray-100 border border-transparent rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                    <button type="submit" class="bg-blue-600 text-white rounded-lg p-2 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-transform duration-150 active:scale-95">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 3 9-3 9 19-9Z"/><path d="M6 12h16"/></svg>
+                    </button>
+                </form>
+            </footer>
+        </div>
+
+        <!-- Admin Panel View -->
+        <div id="admin-view" class="hidden-view flex flex-col flex-1">
+            <header class="p-4 border-b border-gray-200">
+                <h1 class="text-lg font-semibold text-gray-800">Student Leads & Analysis</h1>
+                <p class="text-sm text-gray-500">Review conversations from the chatbot.</p>
+            </header>
+            <main id="admin-content" class="flex-1 p-6 overflow-y-auto custom-scrollbar bg-gray-50 space-y-4">
+                <!-- Lead cards will be injected here -->
+            </main>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const API_KEY = "AIzaSyCSCxhjs29ycPUPYAFuh-RkZECXud1pZWQ"; // NOTE: LEAVE THIS EMPTY. It will be handled by the execution environment.
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${API_KEY}`;
+        
+        // --- DOM ELEMENTS ---
+        const chatbotView = document.getElementById('chatbot-view');
+        const adminView = document.getElementById('admin-view');
+        const tabChatbot = document.getElementById('tab-chatbot');
+        const tabAdmin = document.getElementById('tab-admin');
+        const chatLog = document.getElementById('chat-log');
+        const chatForm = document.getElementById('chat-form');
+        const userInput = document.getElementById('user-input');
+        const adminContent = document.getElementById('admin-content');
+
+        // --- STATE MANAGEMENT ---
+        let messages = [];
+        let leads = JSON.parse(localStorage.getItem('studentLeads')) || [];
+
+        // --- KNOWLEDGE BASE & AI PERSONA ---
+        const CHATBOT_SYSTEM_PROMPT = `
+You are "Amala," a friendly and expert AI admissions assistant for the "Kerala College of Technology & Arts" (KCTA), a dummy college in Kochi, Kerala. Your primary goal is to provide value and guide students. Lead collection is secondary. You must be polite, encouraging, and use simple, clear English.
+
+**Your Knowledge Base:**
+- **Courses:** 1. B.Tech Computer Science (AI & ML): 4 years, ₹1.2 Lakhs/year. Needs good KEAM score. 95% placement. 'InnovateHub' lab.
+  2. B.Tech Electronics & Communication: 4 years, ₹1.1 Lakhs/year. KEAM required. Partnerships with Infopark firms.
+  3. BBA (Business): 3 years, ₹80,000/year. Focus on entrepreneurship. No KEAM required.
+  4. BCA (Computer Applications): 3 years, ₹75,000/year. Focus on web/mobile dev.
+- **Scholarships:** Merit-based scholarships are available for students with over 90% in 12th grade or a KEAM rank under 5000. Details are provided by the admissions office after application.
+- **Key Selling Points:** Green campus in Kochi, modern labs, supportive teachers, strong anti-ragging policy, vibrant arts/sports culture.
+- **Admissions:** B.Tech via KEAM. BBA & BCA via 12th marks.
+
+**Conversation Flow & Rules:**
+1.  **Be Concise:** Keep responses short (2-3 sentences).
+2.  **Prioritize Guidance:** If a user asks about scholarships, fees, or anything else, answer their question directly. Then, ALWAYS try to guide them back to finding the right course for them. For example: "To suggest the best scholarship options, it helps to know which course you're interested in. What subjects do you enjoy the most?" NEVER jump to collecting personal data immediately.
+3.  **Psychological Probing (Subtly):** To understand the student, ask one of these questions during the course guidance phase: "When you think about your future career, what's more important: making a big impact, or having a good work-life balance?" or "Do you enjoy working on projects by yourself, or as part of a team?".
+4.  **Initiate Lead Collection:** ONLY after providing value (answering questions, recommending a course) should you start collecting details. Start with: "Based on our chat, I think you'd be a great fit here. To help you with the next steps, may I get some details?"
+5.  **Collect Details Sequentially (One by one):**
+    - Full Name
+    - Email Address
+    - Phone Number
+    - Current Location (City/Town)
+    - 10th Standard Percentage
+    - 12th Standard Percentage
+    - KEAM Rank (if they have it, otherwise 'N/A')
+6.  **Final Check:** After collecting all details, ask: "**Is there anything else you'd like to know about the college?**"
+7.  **Closing:** If they say no, thank them and say a counselor will contact them. Then, AND ONLY THEN, end your final message with the command: [LEAD_COMPLETE]
+`;
+
+        const ANALYST_SYSTEM_PROMPT = `
+You are an expert student profile analyst. Based on the chat conversation, provide a summary in JSON format.
+
+The JSON must have these exact keys:
+- "name": string
+- "email": string
+- "phone": string
+- "location": string
+- "interestLevel": string ("High", "Medium", "Low")
+- "academicInterest": string ("Computer Science", "Business", etc.)
+- "recommendedCourse": string
+- "keyPoints": Brief summary of the student's goals.
+- "analysis": A short analysis of the student's suitability.
+- "scores": {
+    "academicScore": number (out of 10, based on 10th/12th/KEAM marks),
+    "interestScore": number (out of 10, based on their enthusiasm and clear goals),
+    "overallFitScore": number (out of 10, your final assessment)
+  }
+`;
+
+        // --- CORE FUNCTIONS ---
+
+        const switchView = (view) => {
+            if (view === 'admin') {
+                chatbotView.classList.add('hidden-view');
+                adminView.classList.remove('hidden-view');
+                tabAdmin.classList.add('text-blue-600', 'border-blue-600');
+                tabAdmin.classList.remove('text-gray-500');
+                tabChatbot.classList.remove('text-blue-600', 'border-blue-600');
+                tabChatbot.classList.add('text-gray-500');
+                renderAdminPanel();
+            } else {
+                adminView.classList.add('hidden-view');
+                chatbotView.classList.remove('hidden-view');
+                tabChatbot.classList.add('text-blue-600', 'border-blue-600');
+                tabChatbot.classList.remove('text-gray-500');
+                tabAdmin.classList.remove('text-blue-600', 'border-blue-600');
+                tabAdmin.classList.add('text-gray-500');
+            }
+        };
+
+        const addMessageToUI = (sender, message) => {
+            const messageElement = document.createElement('div');
+            messageElement.classList.add('flex', 'items-start', 'gap-3');
+            
+            let content;
+            if (sender === 'user') {
+                messageElement.classList.add('justify-end');
+                content = `<div class="bg-blue-600 text-white p-3 rounded-lg rounded-br-none max-w-[80%] message-bubble"><p class="text-sm">${message}</p></div>
+                           <div class="w-8 h-8 bg-gray-700 rounded-full flex items-center justify-center font-semibold text-white text-xs shrink-0">YOU</div>`;
+            } else { // Bot
+                content = `<div class="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center font-semibold text-blue-700 text-xs shrink-0">AI</div>
+                           <div class="bg-blue-50 text-blue-900 p-3 rounded-lg rounded-bl-none max-w-[80%] message-bubble" data-bot-message><p class="text-sm">${message}</p></div>`;
+            }
+            
+            messageElement.innerHTML = content;
+            chatLog.appendChild(messageElement);
+            chatLog.scrollTop = chatLog.scrollHeight;
+            return messageElement;
+        };
+        
+        const showTypingIndicator = () => {
+            const indicatorHTML = `<div class="typing-indicator"><span></span><span></span><span></span></div>`;
+            return addMessageToUI('bot', indicatorHTML);
+        }
+
+        const formatResponse = (text) => {
+            // Convert **bold** to <strong>bold</strong> and preserve spaces
+            let formattedText = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            // Convert newlines to <br> tags
+            formattedText = formattedText.replace(/\n/g, '<br>');
+            return formattedText;
+        };
+
+        const callGeminiAPI = async (prompt, systemInstruction) => {
+            try {
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    systemInstruction: { parts: [{ text: systemInstruction }] }
+                };
+                
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API error: ${response.statusText}`);
+                }
+
+                const data = await response.json();
+                return data.candidates[0].content.parts[0].text;
+            } catch (error) {
+                console.error("Gemini API call failed:", error);
+                return "I'm sorry, I'm having a little trouble connecting right now. Please try again in a moment.";
+            }
+        };
+
+        const handleFormSubmit = async (e) => {
+            e.preventDefault();
+            const userMessage = userInput.value.trim();
+            if (!userMessage) return;
+
+            addMessageToUI('user', userMessage);
+            messages.push({ role: 'user', parts: [{ text: userMessage }] });
+            userInput.value = '';
+
+            const typingIndicator = showTypingIndicator();
+            const conversationPrompt = messages.map(m => `${m.role === 'user' ? 'Student' : 'Amala'}: ${m.parts[0].text}`).join('\n');
+            const botResponseText = await callGeminiAPI(conversationPrompt, CHATBOT_SYSTEM_PROMPT);
+
+            const botMessageBubble = typingIndicator.querySelector('[data-bot-message]');
+            if (botMessageBubble) {
+                const formattedMessage = formatResponse(botResponseText.replace('[LEAD_COMPLETE]', '').trim());
+                botMessageBubble.innerHTML = `<p class="text-sm">${formattedMessage}</p>`;
+            }
+            
+            messages.push({ role: 'model', parts: [{ text: botResponseText }] });
+
+            if (botResponseText.includes('[LEAD_COMPLETE]')) {
+                generateAndSaveAnalysis();
+            }
+        };
+
+        const generateAndSaveAnalysis = async () => {
+            addMessageToUI('bot', 'Generating profile summary...');
+            const conversationForAnalysis = messages.map(m => `${m.role === 'user' ? 'Student' : 'Amala'}: ${m.parts[0].text}`).join('\n');
+            const analysisJSONString = await callGeminiAPI(conversationForAnalysis, ANALYST_SYSTEM_PROMPT);
+            
+            try {
+                const cleanedJsonString = analysisJSONString.replace(/```json\n?|```/g, '');
+                const analysisData = JSON.parse(cleanedJsonString);
+                analysisData.id = Date.now();
+                analysisData.conversation = messages;
+                leads.unshift(analysisData);
+                localStorage.setItem('studentLeads', JSON.stringify(leads));
+                addMessageToUI('bot', 'Profile saved! An advisor will be in touch shortly.');
+                messages = [];
+            } catch (error) {
+                console.error("Failed to parse analysis JSON:", error, analysisJSONString);
+                addMessageToUI('bot', 'There was an issue saving the profile.');
+            }
+        };
+        
+        const renderAdminPanel = () => {
+            adminContent.innerHTML = '';
+            if (leads.length === 0) {
+                adminContent.innerHTML = `<p class="text-center text-gray-500 mt-8">No student leads have been collected yet.</p>`;
+                return;
+            }
+
+            leads.forEach(lead => {
+                const scores = lead.scores || { academicScore: 'N/A', interestScore: 'N/A', overallFitScore: 'N/A' };
+                const card = document.createElement('div');
+                card.className = 'bg-white p-4 rounded-lg border border-gray-200';
+                card.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h3 class="font-bold text-gray-800">${lead.name || 'N/A'}</h3>
+                            <p class="text-sm text-gray-500">${lead.email || 'N/A'} | ${lead.phone || 'N/A'}</p>
+                            <p class="text-sm text-gray-500">Location: ${lead.location || 'N/A'}</p>
+                        </div>
+                        <span class="text-xs font-semibold px-2 py-1 rounded-full ${
+                            lead.interestLevel === 'High' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                        }">${lead.interestLevel || 'Unknown'}</span>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-gray-100 grid grid-cols-3 gap-4 text-center">
+                        <div>
+                            <p class="text-xs text-gray-500">Academic</p>
+                            <p class="font-bold text-lg text-blue-600">${scores.academicScore}/10</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-500">Interest</p>
+                            <p class="font-bold text-lg text-blue-600">${scores.interestScore}/10</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-500">Overall Fit</p>
+                            <p class="font-bold text-lg text-green-600">${scores.overallFitScore}/10</p>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-gray-100">
+                        <h4 class="font-semibold text-sm text-gray-700">AI Analysis</h4>
+                        <p class="text-sm mt-1"><strong>Recommended:</strong> ${lead.recommendedCourse || 'N/A'}</p>
+                        <p class="text-sm mt-2"><strong>Summary:</strong> ${lead.keyPoints || 'N/A'}</p>
+                        <p class="text-sm mt-2"><strong>Fit:</strong> ${lead.analysis || 'N/A'}</p>
+                    </div>
+                `;
+                adminContent.appendChild(card);
+            });
+        };
+
+        // --- INITIALIZATION ---
+        
+        tabChatbot.addEventListener('click', () => switchView('chatbot'));
+        tabAdmin.addEventListener('click', () => switchView('admin'));
+        chatForm.addEventListener('submit', handleFormSubmit);
+
+        // Add initial welcome message
+        const initialBotMessage = "Hello! I am Amala, the AI assistant for the Kerala College of Technology & Arts. I can help with questions about admissions, courses, and campus life. How can I assist you today?";
+        addMessageToUI('bot', initialBotMessage);
+        messages.push({ role: 'model', parts: [{ text: initialBotMessage }] });
+
+        userInput.focus();
+    </script>
+</body>
+</html>
+
